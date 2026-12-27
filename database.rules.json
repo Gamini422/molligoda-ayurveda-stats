@@ -1,0 +1,67 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+
+    "users": {
+      ".read": "auth != null && ((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))",
+        ".write": "auth != null && (((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true)) || (auth.uid === $uid && !data.exists() && newData.child('approved').val() === false && newData.child('status').val() === 'pending'))"
+      }
+    },
+
+    "accessRequests": {
+      ".read": "auth != null && ((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))",
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))",
+        ".write": "auth != null && (((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true)) || (auth.uid === $uid && !data.exists() && newData.child('status').val() === 'pending'))"
+      }
+    },
+
+    "molligoda_hospital_data": {
+      ".read": "auth != null && (((root.child('users').child(auth.uid).child('approved').val() === true) || (root.child('users').child(auth.uid).child('status').val() === 'approved') || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true)))",
+      "clinics": {
+        ".write": "auth != null && ((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && (root.child('users').child(auth.uid).child('approved').val() === true)))"
+      },
+      "pkSettings": {
+        ".write": "auth != null && ((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && (root.child('users').child(auth.uid).child('approved').val() === true)))"
+      },
+      "records": {
+        ".write": "auth != null && ((root.child('users').child(auth.uid).child('approved').val() === true) || (root.child('users').child(auth.uid).child('status').val() === 'approved') || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))"
+      },
+      "wardSettings": {
+        ".write": "auth != null && ((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && (root.child('users').child(auth.uid).child('approved').val() === true)))"
+      },
+      "wardRecords": {
+        ".write": "auth != null && ((root.child('users').child(auth.uid).child('approved').val() === true) || (root.child('users').child(auth.uid).child('status').val() === 'approved') || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))"
+      },
+      "pkRecords": {
+        ".write": "auth != null && ((root.child('users').child(auth.uid).child('approved').val() === true) || (root.child('users').child(auth.uid).child('status').val() === 'approved') || (root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true))"
+      },
+      "updatedAt": {
+        ".write": "auth != null"
+      }
+    },
+
+    "moduleLocks": {
+      ".read": "auth != null",
+      ".write": "auth != null && (((root.child('admins').child(auth.uid).val() === true) || (auth.token.admin === true) || (root.child('users').child(auth.uid).child('role').val() === 'admin' && (root.child('users').child(auth.uid).child('approved').val() === true))))"
+    },
+
+    "presence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}

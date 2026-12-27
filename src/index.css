@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  font-family: 'Noto Sans Sinhala', 'Inter', sans-serif;
+  background-color: #f3f7f4;
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(16, 185, 129, 0.08) 0%, transparent 32%),
+    radial-gradient(circle at 88% 18%, rgba(217, 119, 6, 0.07) 0%, transparent 30%),
+    radial-gradient(circle at 50% 92%, rgba(13, 148, 136, 0.08) 0%, transparent 38%),
+    url("data:image/svg+xml,%3Csvg width='72' height='72' viewBox='0 0 72 72' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%230f766e' fill-opacity='0.032'%3E%3Cpath d='M36 14c-7.5 6.5-11 14.5-11 22s3.5 15.5 11 22c7.5-6.5 11-14.5 11-22s-3.5-15.5-11-22zm0 8c4.2 4.3 6.2 9.2 6.2 14s-2 9.7-6.2 14c-4.2-4.3-6.2-9.2-6.2-14s2-9.7 6.2-14z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  background-attachment: fixed;
+}
+
+.ayurveda-card {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(203, 213, 225, 0.85);
+  box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.06);
+}
+
+.ayurveda-header {
+  background: linear-gradient(125deg, #042f2e 0%, #065f46 48%, #0f766e 82%, #115e59 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.ayurveda-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg width='96' height='96' viewBox='0 0 96 96' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M48 16c-10 8.5-15 19.5-15 32s5 23.5 15 32c10-8.5 15-19.5 15-32s-5-23.5-15-32zm0 11c5.5 5.6 8.2 12.2 8.2 21s-2.7 15.4-8.2 21c-5.5-5.6-8.2-12.2-8.2-21s2.7-15.4 8.2-21z' fill='%23ffffff' fill-opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #e2e8f0;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+.gov-table th,
+.gov-table td {
+  border: 1px solid #94a3b8;
+  padding: 6px 8px;
+  text-align: center;
+}
+
+.gov-table thead th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    background-image: none !important;
+    font-size: 11pt;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  #print-preview-overlay {
+    display: block !important;
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  #print-preview-overlay > div {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #print-preview-paper {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .gov-table th,
+  .gov-table td {
+    border: 1px solid #000 !important;
+    color: #000 !important;
+    padding: 4px 6px !important;
+    font-size: 9.5pt !important;
+  }
+
+  .gov-table thead th {
+    background-color: #e2e8f0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+}
