@@ -2,6 +2,16 @@
   command = "npm run build"
   publish = "dist"
 
+# Public Firebase identifiers (shipped to every browser, not secrets).
+# Values here override same-named variables set in the Netlify dashboard.
+# VITE_FIREBASE_API_KEY and VITE_FIREBASE_APP_ID are set in the dashboard instead.
+[build.environment]
+  VITE_FIREBASE_AUTH_DOMAIN = "statistics-ayu.firebaseapp.com"
+  VITE_FIREBASE_DATABASE_URL = "https://statistics-ayu-default-rtdb.asia-southeast1.firebasedatabase.app"
+  VITE_FIREBASE_PROJECT_ID = "statistics-ayu"
+  VITE_FIREBASE_STORAGE_BUCKET = "statistics-ayu.firebasestorage.app"
+  VITE_FIREBASE_MESSAGING_SENDER_ID = "682969059554"
+
 [[redirects]]
   from = "/*"
   to = "/index.html"

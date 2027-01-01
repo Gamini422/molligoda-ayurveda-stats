@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { firebaseConfigStatus } from '../config/firebase.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { getAdminStatus, mapAuthErrorMessage } from '../services/authService.js';
 
@@ -40,7 +41,7 @@ export default function LoginPage() {
     setSuccessMsg('');
 
     if (!configReady) {
-      setErrorMsg('Firebase .env.local keys are missing. Complete Phase 2 setup first.');
+      setErrorMsg(`පද්ධතිය තවම සකසා නොමැත (Sign-in is not set up yet). Missing: ${firebaseConfigStatus.missingKeys.join(', ')}`);
       return;
     }
 
@@ -139,7 +140,8 @@ export default function LoginPage() {
             {!configReady && (
               <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 text-xs text-amber-950 font-semibold">
                 <i className="fa-solid fa-triangle-exclamation mr-1.5 text-amber-600" />
-                Firebase `.env.local` is not configured yet.
+                පද්ධතිය තවම සකසා නොමැත (Sign-in is not set up yet). Missing:{' '}
+                <span className="break-all">{firebaseConfigStatus.missingKeys.join(', ')}</span>
               </div>
             )}
 
