@@ -65,6 +65,41 @@ body {
   color: #1e293b;
 }
 
+.monthly-print-report {
+  display: none;
+}
+
+.print-report-header {
+  text-align: center;
+  border-bottom: 2px solid #000;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.print-report-header p,
+.print-report-header h1,
+.print-report-header h2 {
+  margin: 2px 0;
+}
+
+.print-report-section {
+  margin: 14px 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.print-report-section h3 {
+  margin: 0 0 6px;
+  font-size: 12pt;
+  font-weight: 800;
+}
+
+.print-note {
+  font-size: 9pt;
+  color: #334155;
+  margin-top: 4px;
+}
+
 @media print {
   body {
     background: #ffffff !important;
@@ -74,6 +109,28 @@ body {
 
   .no-print {
     display: none !important;
+  }
+
+  body.monthly-report-print * {
+    visibility: hidden !important;
+  }
+
+  body.monthly-report-print .monthly-print-report,
+  body.monthly-report-print .monthly-print-report * {
+    visibility: visible !important;
+  }
+
+  body.monthly-report-print .monthly-print-report {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+
+  .monthly-print-report .print-report-section {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   #print-preview-overlay {

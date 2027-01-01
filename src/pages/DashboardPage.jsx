@@ -15,7 +15,9 @@ import {
 import { Bar, Doughnut, Line } from 'react-chartjs-2';
 import { subscribeToHospitalData } from '../services/statsService.js';
 import {
+  DEPT_NAME_EN,
   DEPT_NAME_SI,
+  HOSPITAL_NAME_EN,
   HOSPITAL_NAME_SI,
   SINHALA_MONTHS,
   SINHALA_MONTHS_SHORT,
@@ -70,6 +72,7 @@ export default function DashboardPage() {
   const [periodMode, setPeriodMode] = useState('monthly'); // monthly | yearly
   const [monthVal, setMonthVal] = useState(getCurrentMonthStr());
   const [yearSelection, setYearSelection] = useState('ALL_YEARS');
+  const [printTarget, setPrintTarget] = useState('ALL');
 
   useEffect(() => {
     const unsub = subscribeToHospitalData(
@@ -89,6 +92,30 @@ export default function DashboardPage() {
     if (!data) return [new Date().getFullYear()];
     return getAllAvailableYears(data.records, data.wardRecords, data.pkRecords);
   }, [data]);
+
+  const monthlyReportMetrics = useMemo(() => {
+    if (!data) return null;
+    return {
+      all: computePeriodMetrics(data, monthVal),
+      clinics: (data.clinics || []).map((clinic) => ({
+        ...clinic,
+        metrics: computePeriodMetrics(data, monthVal, 'OPD', clinic.id),
+      })),
+      male: computePeriodMetrics(data, monthVal, 'WARDS', 'w_male'),
+      female: computePeriodMetrics(data, monthVal, 'WARDS', 'w_female'),
+    };
+  }, [data, monthVal]);
+
+  function printMonthlyReport(target = 'ALL') {
+    setPrintTarget(target);
+    setTimeout(() => {
+      document.body.classList.add('monthly-report-print');
+      const cleanup = () => document.body.classList.remove('monthly-report-print');
+      window.addEventListener('afterprint', cleanup, { once: true });
+      window.print();
+      setTimeout(cleanup, 1000);
+    }, 100);
+  }
 
   const getClinicName = (clinicId) => {
     const found = data?.clinics?.find((c) => c.id === clinicId);
@@ -884,6 +911,38 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div className="no-print pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold text-slate-700">මාසික මුද්‍රණ වාර්තා / Monthly Print Reports</p>
+            <p className="text-[11px] text-slate-500">Selected month: {monthVal} • Any month/year available</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => printMonthlyReport('ALL')}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+            >
+              <i className="fa-solid fa-print mr-1" /> Full Monthly Report
+            </button>
+            {[
+              ['OPD', 'Print OPD Only'],
+              ['CLINICS', 'Print Clinics Only'],
+              ['WARDS', 'Print Wards Only'],
+              ['DISPENSARY', 'Print Dispensary Only'],
+              ['PK', 'Print Panchakarma Only'],
+            ].map(([target, label]) => (
+              <button
+                key={target}
+                type="button"
+                onClick={() => printMonthlyReport(target)}
+                className="px-3 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-bold"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Sub-Filter Pills */}
         {unitFilter !== 'ALL' && (
           <div className="pt-3 border-t border-slate-200/80 flex flex-wrap items-center gap-2">
@@ -1173,6 +1232,90 @@ export default function DashboardPage() {
           )}
         </div>
       </section>
+
+      {monthlyReportMetrics && (
+        <section className="monthly-print-report" aria-hidden="true">
+          <div className="print-report-header">
+            <p>{DEPT_NAME_SI} / {DEPT_NAME_EN}</p>
+            <h1>{HOSPITAL_NAME_SI} / {HOSPITAL_NAME_EN}</h1>
+            <h2>
+              මාසික සංඛ්‍යාලේඛන වාර්තාව / Monthly Statistics Report — {monthVal}
+            </h2>
+            <p>මුද්‍රණ දිනය / Print Date: {new Date().toLocaleString()}</p>
+          </div>
+
+          {(printTarget === 'ALL' || printTarget === 'OPD') && (
+            <div className="print-report-section">
+              <h3>1. බාහිර රෝගී / OPD</h3>
+              <table className="gov-table">
+                <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+                <tbody>
+                  <tr><td>First visits (X)</td><td>{monthlyReportMetrics.all.opdX}</td></tr>
+                  <tr><td>Repeat visits (Y)</td><td>{monthlyReportMetrics.all.opdY}</td></tr>
+                  <tr><td>Total OPD patients</td><td>{monthlyReportMetrics.all.opdTotal}</td></tr>
+                  <tr><td>Male / Female / Children</td><td>{monthlyReportMetrics.all.opdMale} / {monthlyReportMetrics.all.opdFemale} / {monthlyReportMetrics.all.opdChild}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {(printTarget === 'ALL' || printTarget === 'CLINICS') && (
+            <div className="print-report-section">
+              <h3>2. සායන / Clinics</h3>
+              <table className="gov-table">
+                <thead><tr><th>Clinic</th><th>First (X)</th><th>Repeat (Y)</th><th>Total</th></tr></thead>
+                <tbody>
+                  {monthlyReportMetrics.clinics.length === 0 ? (
+                    <tr><td colSpan={4}>0</td></tr>
+                  ) : monthlyReportMetrics.clinics.map((clinic) => (
+                    <tr key={clinic.id}>
+                      <td>{clinic.name}</td><td>{clinic.metrics.opdX}</td><td>{clinic.metrics.opdY}</td><td>{clinic.metrics.opdTotal}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {(printTarget === 'ALL' || printTarget === 'WARDS') && (
+            <div className="print-report-section">
+              <h3>3. නොමිලේ නේවාසික වාට්ටු / Free Inpatient Wards</h3>
+              <table className="gov-table">
+                <thead><tr><th>Ward</th><th>Admissions</th><th>Discharges</th><th>Patient Days</th></tr></thead>
+                <tbody>
+                  <tr><td>Male / පිරිමි</td><td>{monthlyReportMetrics.male.wardAdmissions}</td><td>{monthlyReportMetrics.male.wardDischarged}</td><td>{monthlyReportMetrics.male.wardPatientDays}</td></tr>
+                  <tr><td>Female / ගැහැණු</td><td>{monthlyReportMetrics.female.wardAdmissions}</td><td>{monthlyReportMetrics.female.wardDischarged}</td><td>{monthlyReportMetrics.female.wardPatientDays}</td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {(printTarget === 'ALL' || printTarget === 'DISPENSARY') && (
+            <div className="print-report-section">
+              <h3>4. ඖෂධ දෙපාර්තමේන්තුව / Dispensary</h3>
+              <table className="gov-table">
+                <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+                <tbody><tr><td>Patients / prescriptions</td><td>0</td></tr><tr><td>Revenue</td><td>Rs. 0</td></tr></tbody>
+              </table>
+              <p className="print-note">No dispensary data source is currently stored in this application.</p>
+            </div>
+          )}
+
+          {(printTarget === 'ALL' || printTarget === 'PK') && (
+            <div className="print-report-section">
+              <h3>5. පංචකර්ම ඒකකය / Panchakarma Unit</h3>
+              <table className="gov-table">
+                <thead><tr><th>Section</th><th>Count / Sessions</th><th>Revenue</th></tr></thead>
+                <tbody>
+                  <tr><td>OPD</td><td>{monthlyReportMetrics.all.pkOpdCount}</td><td>Rs. {monthlyReportMetrics.all.pkOpdIncome.toLocaleString()}</td></tr>
+                  <tr><td>Inpatient Rooms</td><td>{monthlyReportMetrics.all.pkRoomCount}</td><td>Rs. {monthlyReportMetrics.all.pkRoomIncome.toLocaleString()}</td></tr>
+                  <tr><td><strong>Total</strong></td><td><strong>{monthlyReportMetrics.all.pkTotalSessions}</strong></td><td><strong>Rs. {monthlyReportMetrics.all.pkTotalIncome.toLocaleString()}</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

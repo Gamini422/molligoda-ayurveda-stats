@@ -51,6 +51,42 @@ function getPkRoomCharge(pkSettings, roomNo, nationality = 'local') {
     : Number(pkSettings?.roomChargeLocal) || 2500;
 }
 
+function findPriorPackageBillNo(records, { regNo, patientName }) {
+  const normalizedName = String(patientName || '').trim().toLowerCase();
+  const normalizedRegNo = normalizeRegNo(regNo);
+  return (records || [])
+    .filter((r) => {
+      if (r.type !== 'outpatient' || !r.billNo) return false;
+      const hasPackage = Array.isArray(r.treatments)
+        ? r.treatments.some((t) => t.plan === 'pkg3' || t.plan === 'pkg_followup')
+        : String(r.treatmentName || '').includes('3');
+      if (!hasPackage) return false;
+      return (
+        (normalizedRegNo && normalizeRegNo(r.regNo) === normalizedRegNo) ||
+        (normalizedName && String(r.patientName || '').trim().toLowerCase() === normalizedName)
+      );
+    })
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.billNo || '';
+}
+
+function findPriorRoomPackageBillNo(records, { admissionNo, patientName }) {
+  const normalizedAdmissionNo = String(admissionNo || '').trim().toUpperCase();
+  const normalizedName = String(patientName || '').trim().toLowerCase();
+  return (records || [])
+    .filter((r) => {
+      if (r.type !== 'inpatient_room' || !r.billNo) return false;
+      const hasPackage = Array.isArray(r.treatments)
+        ? r.treatments.some((t) => t.plan === 'pkg3' || t.plan === 'pkg_followup')
+        : false;
+      if (!hasPackage) return false;
+      return (
+        (normalizedAdmissionNo && String(r.admissionNo || '').trim().toUpperCase() === normalizedAdmissionNo) ||
+        (normalizedName && String(r.patientName || '').trim().toLowerCase() === normalizedName)
+      );
+    })
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]?.billNo || '';
+}
+
 export default function PanchakarmaPage() {
   const { isAdmin, allowedModules } = useAuth();
   const { isModuleLocked, getLockInfo } = useOutletContext() || {};
@@ -65,6 +101,7 @@ export default function PanchakarmaPage() {
   const [opdEditId, setOpdEditId] = useState('');
   const [opdDate, setOpdDate] = useState(getTodayStr());
   const [opdRegNo, setOpdRegNo] = useState('');
+  const [opdBillNo, setOpdBillNo] = useState('');
   const [opdName, setOpdName] = useState('');
   const [opdAge, setOpdAge] = useState('');
   const [opdGender, setOpdGender] = useState('පුරුෂ (Male)');
@@ -82,6 +119,7 @@ export default function PanchakarmaPage() {
   const [selectedRoomNo, setSelectedRoomNo] = useState(1);
   const [roomStatus, setRoomStatus] = useState('vacant');
   const [roomAdmNo, setRoomAdmNo] = useState('');
+  const [roomBillNo, setRoomBillNo] = useState('');
   const [roomPatientName, setRoomPatientName] = useState('');
   const [roomAge, setRoomAge] = useState('');
   const [roomGender, setRoomGender] = useState('පුරුෂ (Male)');
@@ -172,6 +210,7 @@ export default function PanchakarmaPage() {
     setRoomNat(nextNat);
     const defaultRc = getPkRoomCharge(data.pkSettings, selectedRoomNo, nextNat);
     setRoomCharge(src?.roomCharge !== undefined ? Number(src.roomCharge) : defaultRc);
+    setRoomBillNo(src?.billNo || '');
     setRoomNote(found?.note || '');
 
     if (found && Array.isArray(found.treatments) && found.treatments.length > 0) {
@@ -239,7 +278,8 @@ export default function PanchakarmaPage() {
           (r) =>
             r.type === 'outpatient' &&
             (normalizeRegNo(r.regNo).toLowerCase().includes(q) ||
-              (r.patientName || '').toLowerCase().includes(q))
+            (r.patientName || '').toLowerCase().includes(q) ||
+            String(r.billNo || '').toLowerCase().includes(q))
         )
         .sort((a, b) => String(b.date).localeCompare(String(a.date)));
     }
@@ -266,6 +306,7 @@ export default function PanchakarmaPage() {
           admissionNo: admKey || '-',
           roomNo: r.roomNo,
           patientName: r.patientName || `නේවාසික රෝගී (කාමර 0${r.roomNo})`,
+          billNo: r.billNo || '-',
           patientAge: r.patientAge,
           patientGender: r.patientGender || 'පුරුෂ (Male)',
           nationality: r.nationality || 'local',
@@ -291,7 +332,9 @@ export default function PanchakarmaPage() {
       .filter((g) => {
         if (stayRoomFilter !== 'ALL' && String(g.roomNo) !== stayRoomFilter) return false;
         if (!q) return true;
-        return g.admissionNo.toLowerCase().includes(q) || g.patientName.toLowerCase().includes(q);
+        return g.admissionNo.toLowerCase().includes(q) ||
+          g.patientName.toLowerCase().includes(q) ||
+          String(g.billNo || '').toLowerCase().includes(q);
       })
       .sort((a, b) => {
         const lastA = a.days[a.days.length - 1]?.date || '';
@@ -334,11 +377,27 @@ export default function PanchakarmaPage() {
   const existingPatientMatch = opdRegNo
     ? uniquePatients.find((p) => p.regNo === normalizeRegNo(opdRegNo))
     : null;
+  const priorPackageBillNo = findPriorPackageBillNo(data.pkRecords, {
+    regNo: opdRegNo,
+    patientName: opdName,
+  });
+  const hasPackageTreatment = opdRows.some((r) => r.plan === 'pkg3' || r.plan === 'pkg_followup');
+  const packageBillReused = hasPackageTreatment && priorPackageBillNo && (
+    !opdBillNo || opdBillNo.trim() === priorPackageBillNo
+  );
+  const roomHasPackageTreatment = roomRows.some((r) => r.plan === 'pkg3' || r.plan === 'pkg_followup');
+  const priorRoomPackageBillNo = findPriorRoomPackageBillNo(data.pkRecords, {
+    admissionNo: roomAdmNo,
+    patientName: roomPatientName,
+  });
+  const roomPackageBillReused = roomHasPackageTreatment && priorRoomPackageBillNo &&
+    (!roomBillNo || roomBillNo.trim() === priorRoomPackageBillNo);
 
   function resetOpdForm(targetDate = opdDate) {
     const firstId = treatments.find((t) => t.enabled !== false)?.id || '';
     setOpdEditId('');
     setOpdRegNo(generateNextPkRegNo(data.pkRecords, targetDate));
+    setOpdBillNo('');
     setOpdName('');
     setOpdAge('');
     setOpdGender('පුරුෂ (Male)');
@@ -351,6 +410,7 @@ export default function PanchakarmaPage() {
     setMode('outpatient');
     setOpdEditId('');
     setOpdRegNo(patient.regNo);
+    setOpdBillNo('');
     setOpdName(patient.patientName || '');
     setOpdAge(patient.patientAge !== undefined ? String(patient.patientAge) : '');
     setOpdGender(patient.patientGender || 'පුරුෂ (Male)');
@@ -396,6 +456,11 @@ export default function PanchakarmaPage() {
       showToast('error', errMsg);
       return;
     }
+    const effectiveBillNo = opdBillNo.trim() || (hasPackageTreatment ? priorPackageBillNo : '');
+    if (!effectiveBillNo) {
+      showToast('error', 'බිල් අංකය ඇතුළත් කරන්න (Bill No. required).');
+      return;
+    }
 
     const normReg = normalizeRegNo(opdRegNo || generateNextPkRegNo(data.pkRecords, opdDate));
     const list = opdRows.map((row) => {
@@ -413,6 +478,7 @@ export default function PanchakarmaPage() {
       type: 'outpatient',
       date: opdDate,
       regNo: normReg,
+      billNo: effectiveBillNo,
       doctor: opdDoctor.trim() || data.pkSettings.doctor,
       patientName: opdName.trim(),
       patientAge: opdAge === '' ? '' : parseInt(opdAge, 10),
@@ -448,6 +514,7 @@ export default function PanchakarmaPage() {
     setOpdEditId(rec.id);
     setOpdDate(rec.date);
     setOpdRegNo(rec.regNo || '');
+    setOpdBillNo(rec.billNo || '');
     setOpdName(rec.patientName || '');
     setOpdAge(rec.patientAge !== undefined ? String(rec.patientAge) : '');
     setOpdGender(rec.patientGender || 'පුරුෂ (Male)');
@@ -547,6 +614,10 @@ export default function PanchakarmaPage() {
         });
         const tSum = list.reduce((s, r) => s + r.fee, 0);
         const rc = toNonNegativeNumber(roomCharge);
+        const effectiveRoomBillNo = roomBillNo.trim() || (roomHasPackageTreatment ? priorRoomPackageBillNo : '');
+        if (!effectiveRoomBillNo) {
+          throw new Error('බිල් අංකය ඇතුළත් කරන්න (Bill No. required).');
+        }
         const finalAdm =
           enteredAdm && !/^ADM-R/i.test(enteredAdm)
             ? enteredAdm
@@ -559,6 +630,7 @@ export default function PanchakarmaPage() {
           roomNo: Number(selectedRoomNo),
           status: roomStatus,
           admissionNo: finalAdm,
+          billNo: effectiveRoomBillNo,
           patientName: roomPatientName.trim() || `නේවාසික රෝගී (${roomNames[selectedRoomNo - 1]})`,
           patientAge: roomAge === '' ? '' : parseInt(roomAge, 10),
           patientGender: roomGender,
@@ -696,7 +768,7 @@ export default function PanchakarmaPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">දිනය (Date) *</label>
                 <input
@@ -764,6 +836,25 @@ export default function PanchakarmaPage() {
                     Auto
                   </button>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-amber-900 mb-1">
+                  බිල් අංකය / Bill No *
+                </label>
+                <input
+                  type="text"
+                  value={opdBillNo}
+                  onChange={(e) => setOpdBillNo(e.target.value)}
+                  placeholder="Bill No."
+                  required={!hasPackageTreatment || !priorPackageBillNo}
+                  className="w-full rounded-xl border border-amber-300 px-3 py-2 text-sm font-extrabold bg-amber-50/40"
+                />
+                {packageBillReused && (
+                  <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 text-[10px] font-bold">
+                    Package Bill Reused
+                  </span>
+                )}
               </div>
 
               <div className="sm:col-span-2">
@@ -951,7 +1042,7 @@ export default function PanchakarmaPage() {
                   type="text"
                   value={opdSearch}
                   onChange={(e) => setOpdSearch(e.target.value)}
-                  placeholder="Reg No. හෝ නම සොයන්න..."
+                  placeholder="Bill No., Reg No. හෝ නම සොයන්න..."
                   className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white"
                 />
                 <select
@@ -962,6 +1053,13 @@ export default function PanchakarmaPage() {
                   <option value="SELECTED_DATE">තෝරාගත් දිනයේ රෝගීන්</option>
                   <option value="ALL_RECENT">මෑතකදී පැමිණි සියලුම රෝගීන්</option>
                 </select>
+                <button
+                  type="button"
+                  onClick={() => setPrintState({ type: 'opd_list', payload: opdFilteredList, lang: 'si' })}
+                  className="rounded-xl bg-slate-800 hover:bg-slate-900 text-white px-3 py-1.5 text-xs font-bold"
+                >
+                  <i className="fa-solid fa-print mr-1" /> Print OPD List
+                </button>
               </div>
             </div>
 
@@ -970,6 +1068,7 @@ export default function PanchakarmaPage() {
                 <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
                   <tr>
                     <th className="px-4 py-3">Reg No.</th>
+                    <th className="px-4 py-3">බිල් අංකය / Bill No</th>
                     <th className="px-4 py-3">පැමිණීම</th>
                     <th className="px-4 py-3">දිනය</th>
                     <th className="px-4 py-3">රෝගියාගේ නම</th>
@@ -982,7 +1081,7 @@ export default function PanchakarmaPage() {
                 <tbody className="divide-y divide-slate-100">
                   {opdFilteredList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                         රෝගී සටහන් හමු නොවීය.
                       </td>
                     </tr>
@@ -1000,6 +1099,9 @@ export default function PanchakarmaPage() {
                             >
                               {normReg}
                             </button>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap font-extrabold text-amber-900">
+                            {r.billNo || '-'}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span
@@ -1030,6 +1132,20 @@ export default function PanchakarmaPage() {
                             රු. {(Number(r.fee) || 0).toLocaleString()}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPrintState({
+                                  type: 'opd_receipt',
+                                  payload: r,
+                                  lang: r.nationality === 'foreign' ? 'en' : 'si',
+                                })
+                              }
+                              className="text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg"
+                              title="Print Receipt / Slip"
+                            >
+                              <i className="fa-solid fa-print" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleEditOpd(r)}
@@ -1177,7 +1293,7 @@ export default function PanchakarmaPage() {
 
             <div className={roomStatus === 'vacant' ? 'opacity-50 pointer-events-none space-y-4' : 'space-y-4'}>
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-3">
                   <label className="block text-xs font-bold text-teal-900 mb-1">Admission No.</label>
                   <input
                     type="text"
@@ -1193,7 +1309,26 @@ export default function PanchakarmaPage() {
                     }`}
                   />
                 </div>
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-bold text-amber-900 mb-1">බිල් අංකය / Bill No *</label>
+                  <input
+                    type="text"
+                    value={roomBillNo}
+                    onChange={(e) => {
+                      roomDraftDirtyRef.current = true;
+                      setRoomBillNo(e.target.value);
+                    }}
+                    required={roomStatus !== 'vacant' && (!roomHasPackageTreatment || !priorRoomPackageBillNo)}
+                    placeholder="Bill No."
+                    className="w-full rounded-xl border border-amber-300 px-3 py-2 text-sm font-extrabold bg-amber-50/40"
+                  />
+                  {roomPackageBillReused && (
+                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-teal-100 text-teal-900 text-[10px] font-bold">
+                      Package Bill Reused
+                    </span>
+                  )}
+                </div>
+                <div className="sm:col-span-4">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">රෝගියාගේ නම</label>
                   <input
                     type="text"
@@ -1208,7 +1343,7 @@ export default function PanchakarmaPage() {
                     }`}
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">වයස</label>
                   <input
                     type="number"
@@ -1371,7 +1506,7 @@ export default function PanchakarmaPage() {
                   type="text"
                   value={staySearch}
                   onChange={(e) => setStaySearch(e.target.value)}
-                  placeholder="Admission No. / නම..."
+                  placeholder="Bill No., Admission No. / නම..."
                   className="rounded-xl border border-slate-300 px-3 py-1.5 text-xs bg-white"
                 />
                 <select
@@ -1404,6 +1539,9 @@ export default function PanchakarmaPage() {
                       <div className="flex flex-wrap gap-1.5">
                         <span className="text-[11px] font-extrabold bg-teal-900 text-white px-2 py-0.5 rounded">
                           {g.admissionNo}
+                        </span>
+                        <span className="text-[11px] font-extrabold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
+                          Bill: {g.billNo}
                         </span>
                         <span className="text-[11px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded">
                           {roomNames[g.roomNo - 1] || `කාමර 0${g.roomNo}`} • {g.nationality === 'foreign' ? 'විදේශීය' : 'දේශීය'}
@@ -1534,6 +1672,10 @@ export default function PanchakarmaPage() {
         filename={
           printState?.type === 'bill'
             ? `Panchakarma_Bill_${printState.payload.admissionNo}_${printState.lang.toUpperCase()}`
+            : printState?.type === 'opd_receipt'
+              ? `Panchakarma_OPD_Receipt_${printState.payload.billNo || printState.payload.regNo}_${printState.lang.toUpperCase()}`
+            : printState?.type === 'opd_list'
+              ? `Panchakarma_OPD_List_${printState.lang.toUpperCase()}`
             : `Patient_History_${printState?.payload?.regNo || ''}_${printState?.lang?.toUpperCase() || 'SI'}`
         }
         onClose={() => setPrintState(null)}
@@ -1541,6 +1683,94 @@ export default function PanchakarmaPage() {
         {({ letterhead, lang }) => {
           const isEn = lang === 'en';
           const currency = isEn ? 'Rs.' : 'රු.';
+          const printedAt = new Date().toLocaleString(isEn ? 'en-US' : 'si-LK');
+
+          if (printState?.type === 'opd_list') {
+            const rows = printState.payload || [];
+            const total = rows.reduce((sum, r) => sum + (Number(r.fee) || 0), 0);
+            return (
+              <div className="space-y-5">
+                {!letterhead && (
+                  <div className="text-center border-b-2 border-black pb-4">
+                    <p className="text-xs font-bold">{isEn ? DEPT_NAME_EN : DEPT_NAME_SI}</p>
+                    <p className="text-lg font-bold">{isEn ? HOSPITAL_NAME_EN : HOSPITAL_NAME_SI}</p>
+                    <h2 className="text-xl font-extrabold">
+                      {isEn ? 'Panchakarma OPD Summary List' : 'පංචකර්ම බාහිර රෝගී ලේඛනය'}
+                    </h2>
+                  </div>
+                )}
+                <div className="flex justify-between text-xs font-semibold">
+                  <span>{isEn ? 'Print Date / Time' : 'මුද්‍රණ දිනය / වේලාව'}: {printedAt}</span>
+                  <span>{isEn ? 'Patient Count' : 'රෝගී ගණන'}: {rows.length}</span>
+                </div>
+                <table className="w-full gov-table text-sm border-collapse">
+                  <thead>
+                    <tr>
+                      <th>#</th><th>{isEn ? 'Bill No' : 'බිල් අංකය'}</th><th>{isEn ? 'Reg No' : 'ලියාපදිංචි අංකය'}</th>
+                      <th>{isEn ? 'Date' : 'දිනය'}</th><th>{isEn ? 'Patient' : 'රෝගියා'}</th>
+                      <th>{isEn ? 'Treatments / Package Day' : 'ප්‍රතිකාර / පැකේජ දිනය'}</th><th>{isEn ? 'Fee' : 'ගාස්තුව'}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.length === 0 ? (
+                      <tr><td colSpan={7}>{isEn ? 'No records' : 'දත්ත නොමැත'}</td></tr>
+                    ) : rows.map((r, i) => (
+                      <tr key={r.id}>
+                        <td>{i + 1}</td><td>{r.billNo || '-'}</td><td>{r.regNo || '-'}</td><td>{r.date}</td>
+                        <td className="text-left">{r.patientName || '-'}</td>
+                        <td className="text-left">{r.treatmentName || '-'}</td>
+                        <td>{currency} {(Number(r.fee) || 0).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="font-bold bg-slate-100">
+                    <tr><td colSpan={6} className="text-right">{isEn ? 'Total Revenue' : 'මුළු ආදායම'}</td><td>{currency} {total.toLocaleString()}</td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            );
+          }
+
+          if (printState?.type === 'opd_receipt') {
+            const r = printState.payload;
+            return (
+              <div className="space-y-5">
+                {!letterhead && (
+                  <div className="text-center border-b-2 border-black pb-4">
+                    <p className="text-xs font-bold">{isEn ? DEPT_NAME_EN : DEPT_NAME_SI}</p>
+                    <p className="text-lg font-bold">{isEn ? HOSPITAL_NAME_EN : HOSPITAL_NAME_SI}</p>
+                    <h2 className="text-xl font-extrabold">{isEn ? 'Panchakarma OPD Receipt / Slip' : 'පංචකර්ම බාහිර රෝගී කුවිතාන්සිය / ස්ලිප්පය'}</h2>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-4 text-sm font-semibold border border-slate-300 p-3 rounded-lg">
+                  <div>
+                    <p>{isEn ? 'Bill No' : 'බිල් අංකය'}: <strong>{r.billNo || '-'}</strong></p>
+                    <p>{isEn ? 'Reg No' : 'ලියාපදිංචි අංකය'}: <strong>{r.regNo || '-'}</strong></p>
+                    <p>{isEn ? 'Patient' : 'රෝගියා'}: <strong>{r.patientName || '-'}</strong></p>
+                    <p>{isEn ? 'Age / Gender' : 'වයස / ස්ත්‍රී පුරුෂ'}: <strong>{r.patientAge || '-'} / {r.patientGender || '-'}</strong></p>
+                  </div>
+                  <div className="text-right">
+                    <p>{isEn ? 'Date' : 'දිනය'}: <strong>{r.date}</strong></p>
+                    <p>{isEn ? 'Doctor' : 'වෛද්‍යවරයා'}: <strong>{r.doctor || '-'}</strong></p>
+                    <p>{isEn ? 'Print Date / Time' : 'මුද්‍රණ දිනය / වේලාව'}: {printedAt}</p>
+                  </div>
+                </div>
+                <table className="w-full gov-table text-sm border-collapse">
+                  <thead><tr><th>#</th><th>{isEn ? 'Treatment' : 'ප්‍රතිකාරය'}</th><th>{isEn ? 'Package Day' : 'පැකේජ දිනය'}</th><th>{isEn ? 'Fee' : 'ගාස්තුව'}</th></tr></thead>
+                  <tbody>
+                    {(r.treatments || []).map((t, i) => (
+                      <tr key={`${t.treatmentId}-${i}`}>
+                        <td>{i + 1}</td><td className="text-left">{t.treatmentName || '-'}</td>
+                        <td>{t.plan === 'pkg3' ? (isEn ? 'Day 1/3 package' : 'දින 1/3 පැකේජය') : t.plan === 'pkg_followup' ? (isEn ? 'Package follow-up' : 'පැකේජ ඊළඟ දිනය') : (isEn ? 'Daily' : 'දින 1')}</td>
+                        <td>{currency} {(Number(t.fee) || 0).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="font-bold bg-slate-100"><tr><td colSpan={3} className="text-right">{isEn ? 'Total Fee' : 'මුළු ගාස්තුව'}</td><td>{currency} {(Number(r.fee) || 0).toLocaleString()}</td></tr></tfoot>
+                </table>
+              </div>
+            );
+          }
 
           if (printState?.type === 'bill') {
             const g = printState.payload;
@@ -1561,6 +1791,7 @@ export default function PanchakarmaPage() {
                 <div className="grid grid-cols-2 gap-4 text-sm font-semibold border border-slate-300 p-3.5 rounded-lg">
                   <div className="space-y-1">
                     <p>{isEn ? 'Admission No' : 'ඇතුළත් වීමේ අංකය'}: <strong>{g.admissionNo}</strong></p>
+                    <p>{isEn ? 'Bill No' : 'බිල් අංකය'}: <strong>{g.billNo || '-'}</strong></p>
                     <p>{isEn ? 'Patient Name' : 'රෝගියාගේ නම'}: <strong>{g.patientName}</strong></p>
                     <p>{isEn ? 'Room' : 'කාමරය'}: <strong>{isEn ? `Room 0${g.roomNo}` : roomNames[g.roomNo - 1]}</strong></p>
                   </div>
